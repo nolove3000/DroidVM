@@ -6,6 +6,9 @@ package cn.classfun.droidvm.ui.setup;
 import android.net.LocalServerSocket;
 import android.net.LocalSocket;
 import android.os.Bundle;
+import android.system.ErrnoException;
+import android.system.Os;
+import android.system.OsConstants;
 import android.view.KeyEvent;
 import android.view.WindowInsets;
 import android.view.WindowManager;
@@ -110,6 +113,7 @@ public final class AvfConsoleActivity extends AppCompatActivity {
                     int uid = socket.getPeerCredentials().getUid();
                     if (closed || (uid != 2000 && uid != 0)) continue;
                     guest = socket;
+                    if (closed) break;
                     socket.getOutputStream().write("DroidVM-O3/1\n".getBytes(StandardCharsets.US_ASCII));
                     showState(R.string.avf_connected, true);
                     var reader = new InputStreamReader(socket.getInputStream(), StandardCharsets.UTF_8);
@@ -148,8 +152,26 @@ public final class AvfConsoleActivity extends AppCompatActivity {
     @Override
     protected void onDestroy() {
         closed = true;
-        closeSocket(listener);
-        closeSocket(guest);
+        // Closing a descriptor alone leaves a blocking accept/read alive on Linux.
+        LocalServerSocket server = listener;
+        if (server != null) {
+            try {
+                var fd = server.getFileDescriptor();
+                if (fd != null) Os.shutdown(fd, OsConstants.SHUT_RDWR);
+            } catch (ErrnoException ignored) {
+                // The listener thread may have already finished.
+            }
+            closeSocket(server);
+        }
+        LocalSocket socket = guest;
+        if (socket != null) {
+            try {
+                socket.shutdownInput();
+            } catch (IOException ignored) {
+                // Peer disconnected during teardown.
+            }
+            closeSocket(socket);
+        }
         writer.shutdownNow();
         super.onDestroy();
     }
