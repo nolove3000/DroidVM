@@ -28,9 +28,10 @@ import java.util.concurrent.Executors;
 
 import cn.classfun.droidvm.R;
 import cn.classfun.droidvm.lib.data.XringO3;
+import cn.classfun.droidvm.lib.ui.ImeInsetsExempt;
 
 /** A line console for the guest launched by scripts/o3_avf.py over authorized ADB. */
-public final class AvfConsoleActivity extends AppCompatActivity {
+public final class AvfConsoleActivity extends AppCompatActivity implements ImeInsetsExempt {
     private static final int HISTORY = 32768;
     private final ExecutorService writer = Executors.newSingleThreadExecutor();
     private volatile LocalServerSocket listener;
