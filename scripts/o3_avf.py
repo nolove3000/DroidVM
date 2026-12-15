@@ -38,7 +38,7 @@ export PATH=/bin:/sbin:/usr/bin:/usr/sbin
 mount -t proc proc /proc
 mount -t sysfs sysfs /sys
 echo "Alpine $(cat /etc/alpine-release) | $(uname -m) | Linux $(uname -r)"
-echo "DroidVM-O3 ready"
+@PMU_CHECK@echo "DroidVM-O3 ready"
 stty echo
 /bin/busybox sh /proc/self/fd/0
 sync
@@ -46,7 +46,7 @@ poweroff -f
 """
 
 
-def initrd(archive):
+def initrd(archive, probe=None):
     if hashlib.sha256(archive).hexdigest() != SHA256:
         raise ValueError("Alpine SHA-256 mismatch")
     image = bytearray()
@@ -67,7 +67,16 @@ def initrd(archive):
     with tarfile.open(fileobj=io.BytesIO(archive), mode="r:gz") as source:
         for name in ("bin/busybox", "lib/ld-musl-aarch64.so.1", "etc/alpine-release"):
             add(name, stat.S_IFREG | 0o755, source.extractfile("./" + name).read())
-    add("init", stat.S_IFREG | 0o755, INIT)
+    check = b""
+    if probe is not None:
+        if len(probe) < 64 or probe[:6] != b"\x7fELF\x02\x01" or probe[18:20] != b"\xb7\0":
+            raise ValueError("Expected an ARM64 Linux ELF probe")
+        add("bin/pmu-probe", stat.S_IFREG | 0o755, probe)
+        check = b"""echo "PMU devices: $(ls /sys/bus/event_source/devices)"
+/bin/pmu-probe --cycles
+echo "O3-PMU-rc=$?"
+"""
+    add("init", stat.S_IFREG | 0o755, INIT.replace(b"@PMU_CHECK@", check))
     add("TRAILER!!!", 0)
     return image
 
@@ -88,7 +97,7 @@ def tablet_console(adb):
         yield sock
 
 
-def console(proc, tablet, check):
+def console(proc, tablet, check, pmu=False):
     deadline = time.monotonic() + 30
     ready = False
     log = bytearray()
@@ -105,6 +114,8 @@ def console(proc, tablet, check):
                     if not data:
                         if not ready or b"VM ended: Shutdown" not in log:
                             raise RuntimeError("Guest did not shut down cleanly")
+                        if pmu and b"O3-PMU-rc=0" not in log.splitlines():
+                            raise RuntimeError("Guest cycle counter test failed or unavailable")
                         if check and b"O3-CHECK-aarch64" not in log:
                             raise RuntimeError("Guest did not execute the ARM64 check")
                         return
@@ -154,7 +165,7 @@ def run(args):
     else:
         with urllib.request.urlopen(URL, timeout=60) as response:
             archive = response.read(5 * 1024 * 1024)
-    image = initrd(archive)
+    image = initrd(archive, args.pmu_probe.read_bytes() if args.pmu_probe else None)
     connection = contextlib.nullcontext() if args.check or args.terminal else tablet_console(adb)
     with connection as tablet, tempfile.TemporaryDirectory(prefix="droidvm-o3-") as tmp:
         directory = shell("mktemp", "-d", "/data/local/tmp/droidvm-o3.XXXXXXXX")
@@ -174,7 +185,7 @@ def run(args):
             with subprocess.Popen(adb + ["shell", "-T", command], stdin=subprocess.PIPE,
                                   stdout=subprocess.PIPE, stderr=subprocess.STDOUT, bufsize=0) as proc:
                 try:
-                    console(proc, tablet, args.check)
+                    console(proc, tablet, args.check, args.pmu_probe is not None)
                 finally:
                     if not proc.stdin.closed:
                         with contextlib.suppress(BrokenPipeError):
@@ -194,11 +205,16 @@ if __name__ == "__main__":
     parser.add_argument("--adb", default=shutil.which("adb") or str(Path.home() / ".local/opt/platform-tools/adb"))
     parser.add_argument("--serial")
     parser.add_argument("--archive", type=Path, help="local Alpine 3.22.8 ARM64 minirootfs tar.gz")
+    parser.add_argument("--pmu-probe", type=Path,
+                        help="trusted static ARM64 perf-guest-filter-probe (requires --check)")
     modes = parser.add_mutually_exclusive_group()
     modes.add_argument("--check", action="store_true")
     modes.add_argument("--terminal", action="store_true")
     try:
-        run(parser.parse_args())
+        options = parser.parse_args()
+        if options.pmu_probe and not options.check:
+            parser.error("--pmu-probe requires --check")
+        run(options)
     except (OSError, RuntimeError, ValueError, subprocess.SubprocessError) as error:
         sys.exit(f"DroidVM O3: {error}")
     except KeyboardInterrupt:
