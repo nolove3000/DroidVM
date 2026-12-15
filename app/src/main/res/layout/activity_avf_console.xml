@@ -38,7 +38,7 @@
             android:layout_weight="1"
             android:enabled="false"
             android:hint="@string/avf_hint"
-            android:inputType="textVisiblePassword|textNoSuggestions"
+            android:inputType="text|textNoSuggestions"
             android:imeOptions="actionSend"
             android:importantForAutofill="no"
             android:maxLength="1024"

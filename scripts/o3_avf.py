@@ -40,7 +40,7 @@ mount -t sysfs sysfs /sys
 echo "Alpine $(cat /etc/alpine-release) | $(uname -m) | Linux $(uname -r)"
 echo "DroidVM-O3 ready"
 stty echo
-/bin/busybox sh -i
+/bin/busybox sh /proc/self/fd/0
 sync
 poweroff -f
 """
@@ -112,12 +112,15 @@ def console(proc, tablet, check):
                     del log[:-8192]
                     if not ready and READY in log:
                         ready = True
+                        if tablet:
+                            start = log.rfind(b"Alpine ", 0, log.index(READY))
+                            data = bytes(log[start if start >= 0 else log.index(READY):])
                         if check:
                             proc.stdin.write(b'echo O3-CHECK-$(uname -m); exit\n')
                             proc.stdin.close()
                         else:
                             events.register(tablet or sys.stdin, selectors.EVENT_READ)
-                    if b"VM ended:" in log and not proc.stdin.closed:
+                    if b"\nVM ended: Shutdown" in log and not proc.stdin.closed:
                         proc.stdin.close()
                     if tablet and ready:
                         tablet.sendall(data)
@@ -126,7 +129,7 @@ def console(proc, tablet, check):
                         sys.stdout.buffer.flush()
                 else:
                     data = os.read(key.fd, 4096)
-                    if not data:
+                    if not data or proc.stdin.closed:
                         return
                     proc.stdin.write(data)
                     proc.stdin.flush()

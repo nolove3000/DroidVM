@@ -6,6 +6,7 @@ package cn.classfun.droidvm.ui.setup;
 import android.net.LocalServerSocket;
 import android.net.LocalSocket;
 import android.os.Bundle;
+import android.view.KeyEvent;
 import android.view.WindowInsets;
 import android.view.WindowManager;
 import android.view.inputmethod.EditorInfo;
@@ -61,8 +62,12 @@ public final class AvfConsoleActivity extends AppCompatActivity {
         send = findViewById(R.id.avf_send);
         send.setOnClickListener(v -> submit());
         input.setOnEditorActionListener((v, id, event) -> {
-            if (id != EditorInfo.IME_ACTION_SEND) return false;
-            submit();
+            if (id == EditorInfo.IME_ACTION_SEND) {
+                submit();
+                return true;
+            }
+            if (event == null || event.getKeyCode() != KeyEvent.KEYCODE_ENTER) return false;
+            if (event.getAction() == KeyEvent.ACTION_DOWN && event.getRepeatCount() == 0) submit();
             return true;
         });
         new Thread(this::listen, "avf-console").start();
@@ -117,7 +122,7 @@ public final class AvfConsoleActivity extends AppCompatActivity {
                             output.append(text);
                             if (output.length() > HISTORY)
                                 output.getEditableText().delete(0, output.length() - HISTORY);
-                            scroll.post(() -> scroll.fullScroll(ScrollView.FOCUS_DOWN));
+                            scroll.post(() -> scroll.scrollTo(0, output.getBottom()));
                         });
                     }
                 } catch (IOException e) {
