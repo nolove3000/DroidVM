@@ -6,6 +6,7 @@ package cn.classfun.droidvm.ui.setup.step;
 import static android.view.View.GONE;
 import static android.view.View.VISIBLE;
 
+import android.content.Intent;
 import android.os.Bundle;
 import android.view.LayoutInflater;
 import android.view.View;
@@ -18,6 +19,8 @@ import androidx.transition.AutoTransition;
 import androidx.transition.TransitionManager;
 
 import cn.classfun.droidvm.R;
+import cn.classfun.droidvm.lib.data.XringO3;
+import cn.classfun.droidvm.ui.setup.AvfConsoleActivity;
 import cn.classfun.droidvm.ui.setup.SetupActivity;
 import cn.classfun.droidvm.ui.setup.base.BaseStepFragment;
 
@@ -43,6 +46,11 @@ public final class StartStepFragment extends BaseStepFragment {
     @Override
     public void onViewCreated(@NonNull View view, @Nullable Bundle savedInstanceState) {
         super.onViewCreated(view, savedInstanceState);
+        if (XringO3.isCurrent()) {
+            View console = view.findViewById(R.id.open_avf_console);
+            console.setVisibility(VISIBLE);
+            console.setOnClickListener(v -> startActivity(new Intent(activity, AvfConsoleActivity.class)));
+        }
         rootLayout = (ViewGroup) view;
         faqTitles = new TextView[]{
             view.findViewById(R.id.faq1_title),

@@ -20,6 +20,7 @@ import androidx.annotation.Nullable;
 import cn.classfun.droidvm.R;
 import cn.classfun.droidvm.lib.data.QcomChipName;
 import cn.classfun.droidvm.lib.data.QcomGunyahSupports;
+import cn.classfun.droidvm.lib.data.XringO3;
 import cn.classfun.droidvm.ui.setup.SetupActivity;
 import cn.classfun.droidvm.ui.setup.base.BaseCheckStepFragment;
 
@@ -48,12 +49,13 @@ public final class SocStepFragment extends BaseCheckStepFragment {
 
     private void operationThread() {
         threadSleep(CHECK_DELAY);
-        var socModel = QcomChipName.getCurrentSoC();
+        var xringO3 = XringO3.isCurrent();
+        var socModel = xringO3 ? "XRing O3" : QcomChipName.getCurrentSoC();
         Log.i(TAG, fmt("SoC model: %s", socModel));
-        var gunyah = new QcomGunyahSupports(activity);
-        var chipName = new QcomChipName(activity);
-        var supported = gunyah.isGunyahSupported(socModel);
-        var friendlyName = chipName.lookupChipName(socModel);
+        var supported = xringO3 || new QcomGunyahSupports(activity).isGunyahSupported(socModel);
+        var detail = xringO3 ? activity.getString(R.string.setup_soc_xring_o3_detail)
+            : activity.getString(R.string.setup_soc_detail,
+                new QcomChipName(activity).lookupChipName(socModel));
         activity.runOnUiThread(() -> {
             if (!isAdded()) return;
             if (supported) {
@@ -63,7 +65,7 @@ public final class SocStepFragment extends BaseCheckStepFragment {
                 showError(R.string.setup_soc_title, R.string.setup_soc_fail);
                 tvStepDesc.setText(getString(R.string.setup_soc_fail, socModel));
             }
-            showDetail(getString(R.string.setup_soc_detail, friendlyName));
+            showDetail(detail);
         });
     }
 }

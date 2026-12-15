@@ -39,11 +39,14 @@
     <string name="setup_soc_success">\u2705 المعالج (SoC) مدعوم: %1$s</string>
     <string name="setup_soc_fail">\u274C المعالج (SoC) غير مدعوم: %1$s.</string>
     <string name="setup_soc_detail">الشريحة: %1$s</string>
+    <string name="setup_soc_xring_o3_detail">تستخدم شريحة XRing O3 تقنية KVM الأصلية للمحاكاة الافتراضية المباشرة.</string>
 
     <string name="setup_virt_title">التحقق من دعم المحاكاة الافتراضية</string>
     <string name="setup_virt_desc">جارٍ التحقق من دعم المحاكاة الافتراضية&#8230;</string>
     <string name="setup_virt_success">\u2705 تم العثور على دعم المحاكاة الافتراضية.</string>
     <string name="setup_virt_fail">\u274C لم يتم العثور على دعم المحاكاة الافتراضية.</string>
+    <string name="setup_xring_o3_kvm_success">تم فتح ‎/dev/kvm للقراءة والكتابة بصلاحيات Root.</string>
+    <string name="setup_xring_o3_kvm_fail">تعذر على DroidVM فتح ‎/dev/kvm للقراءة والكتابة بصلاحيات Root.</string>
 
     <string name="setup_storage_title">الوصول إلى الملفات</string>
     <string name="setup_storage_desc">جارٍ التحقق من إذن الوصول إلى الملفات&#8230;</string>
@@ -1945,4 +1948,10 @@
     <string name="hugepage_operation_force_clear_message">يزيل هذا علامة \"غير محسوم\" المحلية فقط. لا يعيد المحاولة ولا يتراجع عن العملية الأصلية ولا يؤكدها؛ وتحتفظ الوحدة بالحالة التي هي عليها. استخدمه عندما يتعذر الاستعلام عن الطلب الأصلي. حالة الوحدة المرصودة:</string>
     <string name="hugepage_operation_force_cleared">تم مسح علامة الانتظار. تحقق من حالة الوحدة قبل تغيير إعدادات الصفحات الضخمة.</string>
     <string name="hugepage_operation_reconciled">تمت تسوية الطلب السابق بناءً على حالة الوحدة: %1$s</string>
+    <string name="avf_open">طرفية لينكس لمعالج XRing O3 عبر ADB</string>
+    <string name="avf_wait">شغّل python3 scripts/o3_avf.py على الحاسوب المقترن وأبقِه متصلاً. ملفات الضيف مؤقتة.</string>
+    <string name="avf_connected">طرفية O3 AVF · اكتب exit لإيقاف التشغيل وحذف الملفات المؤقتة.</string>
+    <string name="avf_failed">تعذر فتح الطرفية. أغلق الجلسات الأخرى وحاول مجددًا.</string>
+    <string name="avf_hint">أمر لينكس</string>
+    <string name="avf_send">إرسال</string>
 </resources>

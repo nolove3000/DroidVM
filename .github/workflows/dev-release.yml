@@ -19,6 +19,7 @@ concurrency:
 
 jobs:
   dev-release:
+    if: github.repository == 'Droid-VM/DroidVM' || github.event_name == 'workflow_dispatch'
     runs-on: ubuntu-latest
     env:
       DROIDVM_PREBUILT_COMPRESSION_LEVEL: "9"

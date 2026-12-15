@@ -39,11 +39,14 @@
     <string name="setup_soc_success">\u2705 SoC supported: %1$s</string>
     <string name="setup_soc_fail">\u274C Unsupported SoC: %1$s.</string>
     <string name="setup_soc_detail">Chip: %1$s</string>
+    <string name="setup_soc_xring_o3_detail">XRing O3 uses native KVM for direct virtualization.</string>
 
     <string name="setup_virt_title">Check Virtualization</string>
     <string name="setup_virt_desc">Checking virtualization support&#8230;</string>
     <string name="setup_virt_success">\u2705 Virtualization support found.</string>
     <string name="setup_virt_fail">\u274C Virtualization support not found.</string>
+    <string name="setup_xring_o3_kvm_success">The root shell opened /dev/kvm for reading and writing.</string>
+    <string name="setup_xring_o3_kvm_fail">DroidVM could not open /dev/kvm as root for reading and writing.</string>
 
     <string name="setup_storage_title">File Access</string>
     <string name="setup_storage_desc">Checking file access permission&#8230;</string>
@@ -1939,4 +1942,10 @@
     <string name="hugepage_operation_force_clear_message">This drops only the local \"unresolved\" marker. It does not retry, undo or confirm the original operation; the module keeps the state it already has. Use it when the original request can no longer be queried. Observed module state:</string>
     <string name="hugepage_operation_force_cleared">Pending marker cleared. Check the module state before changing huge-page settings.</string>
     <string name="hugepage_operation_reconciled">Previous request settled from the module state: %1$s</string>
+    <string name="avf_open">XRing O3 Linux console (ADB)</string>
+    <string name="avf_wait">On the paired computer, run python3 scripts/o3_avf.py. Keep it connected. Guest storage is temporary.</string>
+    <string name="avf_connected">O3 AVF console - Enter exit to shut down. Files are temporary.</string>
+    <string name="avf_failed">Cannot open the console. Close any other session and try again.</string>
+    <string name="avf_hint">Linux command</string>
+    <string name="avf_send">Send</string>
 </resources>

@@ -1,0 +1,151 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+// Copyright DroidVM contributors
+// Additional permissions apply; see ADDITIONAL-PERMISSIONS in the repository root.
+package cn.classfun.droidvm.ui.setup;
+
+import android.net.LocalServerSocket;
+import android.net.LocalSocket;
+import android.os.Bundle;
+import android.view.WindowInsets;
+import android.view.WindowManager;
+import android.view.inputmethod.EditorInfo;
+import android.widget.Button;
+import android.widget.EditText;
+import android.widget.ScrollView;
+import android.widget.TextView;
+
+import androidx.appcompat.app.AppCompatActivity;
+
+import java.io.IOException;
+import java.io.InputStreamReader;
+import java.nio.charset.StandardCharsets;
+import java.util.concurrent.ExecutorService;
+import java.util.concurrent.Executors;
+
+import cn.classfun.droidvm.R;
+import cn.classfun.droidvm.lib.data.XringO3;
+
+/** A line console for the guest launched by scripts/o3_avf.py over authorized ADB. */
+public final class AvfConsoleActivity extends AppCompatActivity {
+    private static final int HISTORY = 32768;
+    private final ExecutorService writer = Executors.newSingleThreadExecutor();
+    private volatile LocalServerSocket listener;
+    private volatile LocalSocket guest;
+    private volatile boolean closed;
+    private TextView output;
+    private TextView status;
+    private ScrollView scroll;
+    private EditText input;
+    private Button send;
+
+    @Override
+    protected void onCreate(Bundle saved) {
+        super.onCreate(saved);
+        if (!XringO3.isCurrent()) {
+            finish();
+            return;
+        }
+        setContentView(R.layout.activity_avf_console);
+        getWindow().addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON);
+        findViewById(R.id.avf_root).setOnApplyWindowInsetsListener((view, insets) -> {
+            var padding = insets.getInsets(WindowInsets.Type.systemBars() | WindowInsets.Type.ime()
+                | WindowInsets.Type.displayCutout());
+            view.setPadding(padding.left, padding.top, padding.right, padding.bottom);
+            return insets;
+        });
+        output = findViewById(R.id.avf_output);
+        output.setText("", TextView.BufferType.EDITABLE);
+        status = findViewById(R.id.avf_status);
+        scroll = findViewById(R.id.avf_scroll);
+        input = findViewById(R.id.avf_input);
+        send = findViewById(R.id.avf_send);
+        send.setOnClickListener(v -> submit());
+        input.setOnEditorActionListener((v, id, event) -> {
+            if (id != EditorInfo.IME_ACTION_SEND) return false;
+            submit();
+            return true;
+        });
+        new Thread(this::listen, "avf-console").start();
+    }
+
+    private void submit() {
+        LocalSocket socket = guest;
+        if (socket == null || closed) return;
+        String line = input.getText().toString();
+        input.setText("");
+        writer.execute(() -> {
+            if (socket != guest) return;
+            try {
+                var stream = socket.getOutputStream();
+                stream.write(line.getBytes(StandardCharsets.UTF_8));
+                stream.write('\n');
+                stream.flush();
+            } catch (IOException e) {
+                closeSocket(socket);
+            }
+        });
+    }
+
+    private void showState(int message, boolean writable) {
+        runOnUiThread(() -> {
+            if (closed) return;
+            status.setText(message);
+            input.setEnabled(writable);
+            send.setEnabled(writable);
+        });
+    }
+
+    private void listen() {
+        try (LocalServerSocket server = new LocalServerSocket("cn.classfun.droidvm.o3.console")) {
+            listener = server;
+            while (!closed) {
+                LocalSocket incoming = server.accept();
+                try (LocalSocket socket = incoming) {
+                    // adbd forwards the byte stream as shell (root on debug builds).
+                    int uid = socket.getPeerCredentials().getUid();
+                    if (closed || (uid != 2000 && uid != 0)) continue;
+                    guest = socket;
+                    socket.getOutputStream().write("DroidVM-O3/1\n".getBytes(StandardCharsets.US_ASCII));
+                    showState(R.string.avf_connected, true);
+                    var reader = new InputStreamReader(socket.getInputStream(), StandardCharsets.UTF_8);
+                    char[] buffer = new char[2048];
+                    int count;
+                    while (!closed && (count = reader.read(buffer)) != -1) {
+                        String text = new String(buffer, 0, count);
+                        runOnUiThread(() -> {
+                            if (closed) return;
+                            output.append(text);
+                            if (output.length() > HISTORY)
+                                output.getEditableText().delete(0, output.length() - HISTORY);
+                            scroll.post(() -> scroll.fullScroll(ScrollView.FOCUS_DOWN));
+                        });
+                    }
+                } catch (IOException e) {
+                    if (closed) break;
+                } finally {
+                    guest = null;
+                    showState(R.string.avf_wait, false);
+                }
+            }
+        } catch (IOException e) {
+            showState(R.string.avf_failed, false);
+        }
+    }
+
+    private static void closeSocket(java.io.Closeable socket) {
+        if (socket == null) return;
+        try {
+            socket.close();
+        } catch (IOException ignored) {
+        }
+    }
+
+    @Override
+    protected void onDestroy() {
+        closed = true;
+        closeSocket(listener);
+        closeSocket(guest);
+        writer.shutdownNow();
+        super.onDestroy();
+    }
+}

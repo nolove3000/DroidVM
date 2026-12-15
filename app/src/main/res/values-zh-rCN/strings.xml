@@ -38,11 +38,14 @@
     <string name="setup_soc_success">\u2705 SoC 支持：%1$s</string>
     <string name="setup_soc_fail">\u274C 不支持的 SoC：%1$s。</string>
     <string name="setup_soc_detail">芯片：%1$s</string>
+    <string name="setup_soc_xring_o3_detail">XRing O3 通过系统原生 KVM 提供直接虚拟化。</string>
 
     <string name="setup_virt_title">检查虚拟化支持</string>
     <string name="setup_virt_desc">正在检查虚拟化支持&#8230;</string>
     <string name="setup_virt_success">\u2705 已找到虚拟化支持。</string>
     <string name="setup_virt_fail">\u274C 未找到虚拟化支持。</string>
+    <string name="setup_xring_o3_kvm_success">已在 Root shell 中以读写模式打开 /dev/kvm。</string>
+    <string name="setup_xring_o3_kvm_fail">DroidVM 无法以 Root 权限和读写模式打开 /dev/kvm。</string>
 
     <string name="setup_storage_title">文件访问权限</string>
     <string name="setup_storage_desc">正在检查文件访问权限&#8230;</string>
@@ -1881,4 +1884,10 @@
     <string name="hugepage_operation_force_clear_message">此操作只清除本地的“未决”标记，不会重试、撤销或确认原操作；模块保持当前状态。仅在原请求已无法查询时使用。当前模块状态：</string>
     <string name="hugepage_operation_force_cleared">未决标记已清除。修改大页设置前请先核对模块状态。</string>
     <string name="hugepage_operation_reconciled">上一条请求已按实际状态判定：%1$s</string>
+    <string name="avf_open">玄戒 O3 Linux 控制台（ADB）</string>
+    <string name="avf_wait">在已配对电脑的项目目录运行 python3 scripts/o3_avf.py，保持连接。虚拟机文件仅在本次会话有效。</string>
+    <string name="avf_connected">O3 AVF 控制台 · 输入 exit 关机，临时文件随之清除。</string>
+    <string name="avf_failed">无法打开控制台，请关闭其他会话后重试。</string>
+    <string name="avf_hint">Linux 命令</string>
+    <string name="avf_send">发送</string>
 </resources>

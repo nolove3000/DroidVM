@@ -28,6 +28,7 @@ import androidx.core.content.ContextCompat;
 import java.util.Objects;
 
 import cn.classfun.droidvm.R;
+import cn.classfun.droidvm.lib.data.XringO3;
 import cn.classfun.droidvm.lib.store.vm.VMHypervisor;
 import cn.classfun.droidvm.ui.setup.SetupActivity;
 import cn.classfun.droidvm.ui.setup.base.BaseCheckStepFragment;
@@ -58,6 +59,7 @@ public final class VirtualizationStepFragment extends BaseCheckStepFragment {
     private void operationThread() {
         threadSleep(CHECK_DELAY);
         boolean success = false;
+        var xringO3 = XringO3.isCurrent();
         var ctx = requireContext();
         // Per-hypervisor line with an inline check/cross icon (not an emoji) for
         // its supported state; a Spannable carries the ImageSpans into the detail
@@ -66,6 +68,7 @@ public final class VirtualizationStepFragment extends BaseCheckStepFragment {
         var detail = new SpannableStringBuilder();
         for (var hyp : VMHypervisor.values()) {
             if (hyp.getDevicePath() == null) continue;
+            if (xringO3 && hyp != VMHypervisor.KVM) continue;
             var supported = hyp.isSupported();
             if (detail.length() > 0) detail.append('\n');
             detail.append(hyp.getDisplayString(ctx)).append(": ");
@@ -81,9 +84,11 @@ public final class VirtualizationStepFragment extends BaseCheckStepFragment {
         requireActivity().runOnUiThread(() -> {
             if (!isAdded()) return;
             if (finalSuccess) {
-                showSuccess(R.string.setup_virt_title, R.string.setup_virt_success);
+                showSuccess(R.string.setup_virt_title, xringO3
+                    ? R.string.setup_xring_o3_kvm_success : R.string.setup_virt_success);
             } else {
-                showError(R.string.setup_virt_title, R.string.setup_virt_fail);
+                showError(R.string.setup_virt_title, xringO3
+                    ? R.string.setup_xring_o3_kvm_fail : R.string.setup_virt_fail);
             }
             showDetail(detail);
         });

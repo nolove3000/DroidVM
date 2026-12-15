@@ -4,6 +4,9 @@
 package cn.classfun.droidvm.lib.store.vm;
 
 import static cn.classfun.droidvm.lib.utils.FileUtils.shellCheckExists;
+import static cn.classfun.droidvm.lib.utils.RunUtils.escapedString;
+import static cn.classfun.droidvm.lib.utils.RunUtils.runQuiet;
+import static cn.classfun.droidvm.lib.utils.StringUtils.fmt;
 
 import androidx.annotation.NonNull;
 import androidx.annotation.Nullable;
@@ -12,6 +15,7 @@ import androidx.annotation.StringRes;
 import java.util.List;
 
 import cn.classfun.droidvm.R;
+import cn.classfun.droidvm.lib.data.XringO3;
 import cn.classfun.droidvm.lib.store.enums.StringEnum;
 
 public enum VMHypervisor implements StringEnum {
@@ -49,7 +53,23 @@ public enum VMHypervisor implements StringEnum {
     }
 
     public boolean isSupported() {
+        if (this == KVM && XringO3.isCurrent()) {
+            return runQuiet(rootKvmProbe(devicePath)).isSuccess();
+        }
         return devicePath == null || shellCheckExists(devicePath);
+    }
+
+    /**
+     * Open the character device read/write in the same privileged shell used to launch droidvmd.
+     * The read-only descriptor pins the device so the second redirection cannot create a file if
+     * the device node goes away. No data is read or written and both descriptors are scoped to
+     * the subshell. This checks access only; the VMM still has to initialize KVM when it runs.
+     */
+    private static String rootKvmProbe(@NonNull String devicePath) {
+        var path = escapedString(devicePath);
+        return fmt(
+            "( [ \"$(id -u)\" = 0 ] && [ -c %1$s ] && exec 3<%1$s"
+                + " && [ -c /proc/self/fd/3 ] && : 4<>/proc/self/fd/3 )", path);
     }
 
     public static boolean isBackendSupported(VMBackend backend, VMHypervisor hypervisor) {

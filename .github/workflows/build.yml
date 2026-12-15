@@ -16,6 +16,7 @@ jobs:
     runs-on: ubuntu-latest
     env:
       DROIDVM_PREBUILT_COMPRESSION_LEVEL: "9"
+      HAS_SIGN_KEY: ${{ secrets.APP_SIGN_KEY_JKS != '' }}
 
     steps:
       - name: Checkout repository
@@ -60,12 +61,12 @@ jobs:
         run: ./gradlew assembleDebug
 
       - name: Build release APK
+        if: github.repository == 'Droid-VM/DroidVM' || env.HAS_SIGN_KEY == 'true'
         run: ./gradlew assembleRelease
 
       - name: Sign release APK
         if: ${{ env.HAS_SIGN_KEY == 'true' }}
         env:
-          HAS_SIGN_KEY: ${{ secrets.APP_SIGN_KEY_JKS != '' }}
           APP_SIGN_KEY_JKS: ${{ secrets.APP_SIGN_KEY_JKS }}
           APP_SIGN_KEY_PASS: ${{ secrets.APP_SIGN_KEY_PASS }}
         run: |
@@ -82,10 +83,20 @@ jobs:
             "$ALIGNED"
           rm -f "$ALIGNED" /tmp/keystore.jks
 
+      - name: Verify installable ARM64 debug APK
+        run: |
+          set -euo pipefail
+          apk=(app/build/outputs/apk/debug/*.apk)
+          test "${#apk[@]}" = 1
+          "$ANDROID_HOME/build-tools/36.0.0/apksigner" verify --verbose "${apk[0]}"
+          unzip -Z1 "${apk[0]}" > "$RUNNER_TEMP/apk-files.txt"
+          grep -m1 '^lib/arm64-v8a/' "$RUNNER_TEMP/apk-files.txt"
+          sha256sum "${apk[0]}" >> "$GITHUB_STEP_SUMMARY"
+
       - name: Get version name
         id: version
         run: |
-          desc="$(git describe --long --tags | sed 's/^[vV]//')"
+          desc="$(git describe --long --tags --always | sed 's/^[vV]//')"
           if echo "$desc" | grep -qE '\-0\-g[0-9a-f]+$'; then
             ver="$(echo "$desc" | sed 's/-0-g[0-9a-f]*$//')"
           else
@@ -101,6 +112,7 @@ jobs:
           archive: false
 
       - name: Upload release APK
+        if: env.HAS_SIGN_KEY == 'true'
         uses: actions/upload-artifact@v7
         with:
           name: DroidVM-${{ steps.version.outputs.name }}-release
