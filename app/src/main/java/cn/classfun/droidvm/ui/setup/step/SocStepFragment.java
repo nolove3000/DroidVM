@@ -18,7 +18,9 @@ import androidx.annotation.NonNull;
 import androidx.annotation.Nullable;
 
 import cn.classfun.droidvm.R;
+import cn.classfun.droidvm.lib.data.GeniezoneSupports;
 import cn.classfun.droidvm.lib.data.QcomChipName;
+import cn.classfun.droidvm.lib.data.KvmSupports;
 import cn.classfun.droidvm.lib.data.QcomGunyahSupports;
 import cn.classfun.droidvm.lib.data.XringO3;
 import cn.classfun.droidvm.ui.setup.SetupActivity;
@@ -52,7 +54,9 @@ public final class SocStepFragment extends BaseCheckStepFragment {
         var xringO3 = XringO3.isCurrent();
         var socModel = xringO3 ? "XRing O3" : QcomChipName.getCurrentSoC();
         Log.i(TAG, fmt("SoC model: %s", socModel));
-        var supported = xringO3 || new QcomGunyahSupports(activity).isGunyahSupported(socModel);
+        var supported = xringO3 || new QcomGunyahSupports(activity).isGunyahSupported(socModel)
+            || new KvmSupports(activity).isKvmSupported(socModel)
+            || new GeniezoneSupports(activity).isGeniezoneSupported(socModel);
         var detail = xringO3 ? activity.getString(R.string.setup_soc_xring_o3_detail)
             : activity.getString(R.string.setup_soc_detail,
                 new QcomChipName(activity).lookupChipName(socModel));

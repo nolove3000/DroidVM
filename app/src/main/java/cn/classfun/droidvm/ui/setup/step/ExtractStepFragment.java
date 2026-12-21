@@ -20,6 +20,8 @@ import androidx.annotation.NonNull;
 import androidx.annotation.Nullable;
 
 import cn.classfun.droidvm.R;
+import cn.classfun.droidvm.lib.run.ExecutionMode;
+import cn.classfun.droidvm.lib.run.shizuku.ShizukuManager;
 import cn.classfun.droidvm.ui.setup.SetupActivity;
 import cn.classfun.droidvm.ui.setup.base.BaseCheckStepFragment;
 
@@ -43,8 +45,14 @@ public final class ExtractStepFragment extends BaseCheckStepFragment {
         super.onDestroy();
     }
 
+    private boolean hasPrivilege() {
+        if (optBoolean("isRoot", false) || optBoolean("isAdbMode", false)) return true;
+        if (activity.sharedData.containsKey("isAdbMode")) return false;
+        return ExecutionMode.isAdbMode() && ShizukuManager.isGranted();
+    }
+
     private void onEvent(@NonNull String type) {
-        if (type.equals("rootCheckDone") && optBoolean("isRoot", false))
+        if (type.equals("rootCheckDone") && hasPrivilege())
             runOnPool(() -> extractNeeded = needsExtractPrebuilt(activity));
     }
 
@@ -63,6 +71,10 @@ public final class ExtractStepFragment extends BaseCheckStepFragment {
         if (!needsExtractPrebuilt(activity)) {
             Log.d(TAG, "Prebuilt already up to date, skipping");
             showSuccess(R.string.setup_extract_title, R.string.setup_extract_uptodate);
+            // Nothing was written, but "they are already there" is still the answer a later
+            // step is waiting for, so it gets told. runCheck() is on the UI thread, which is
+            // the only thread that touches sharedEvent, so the listeners run right here.
+            triggerEvent("extractDone");
             return;
         }
         showLoading(R.string.setup_extract_title, R.string.setup_extract_desc);
@@ -86,6 +98,18 @@ public final class ExtractStepFragment extends BaseCheckStepFragment {
     }
 
     private void onOperationDone(boolean ok, String errDetail) {
+        // What a later step shows can depend on the files that have just been put in place; a
+        // step that settled earlier whether it has anything to show may want to ask again, and
+        // gets to do so here, before this one offers to move on.
+        //
+        // On the UI thread rather than on the pool thread that did the extracting: sharedEvent
+        // is a plain HashMap, and the fragments put themselves into it and take themselves out
+        // as they attach and detach, so iterating it from another thread races with them.
+        //
+        // Before the isAdded() bail, too: the listener is a different step's fragment, and
+        // whether THIS one is still attached says nothing about whether that one still wants to
+        // hear that the files landed.
+        if (ok) triggerEvent("extractDone");
         if (!isAdded()) return;
         if (ok) {
             showSuccess(R.string.setup_extract_title, R.string.setup_extract_success);
@@ -97,7 +121,7 @@ public final class ExtractStepFragment extends BaseCheckStepFragment {
 
     @Override
     public boolean isHiddenStep() {
-        return extractNeeded && !optBoolean("isRoot", false);
+        return extractNeeded && !hasPrivilege();
     }
 }
 
