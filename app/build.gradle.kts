@@ -532,9 +532,15 @@ androidComponents {
         variant.sources.jniLibs?.addGeneratedSourceDirectory(
             unpackComptimeTask, UnpackComptimeJniLibsTask::outputDir
         )
-        // The other reader of the prebuilts dir. Declared here rather than on preBuild so that a
+        // The other readers of the prebuilts dir (asset merge, and release lint-vital, which models
+        // and analyzes the assets source set). Declared here rather than on preBuild so that a
         // unit test run never packs anything.
-        tasks.matching { it.name == "merge${variantName}Assets" }
+        val prebuiltReaders = setOf(
+            "merge${variantName}Assets",
+            "generate${variantName}LintVitalReportModel",
+            "lintVitalAnalyze${variantName}",
+        )
+        tasks.matching { it.name in prebuiltReaders }
             .configureEach { dependsOn(regenPrebuilts) }
         val fetchFontTask = tasks.register<FetchTerminalFontTask>(
             "fetchTerminalFont${variantName}"
@@ -592,6 +598,8 @@ dependencies {
     implementation(libs.libsu.core)
     implementation(libs.libsu.nio)
     implementation(libs.libsu.service)
+    implementation(libs.shizuku.api)
+    implementation(libs.shizuku.provider)
     implementation(libs.hiddenapibypass)
     // The renderer itself lives in src/main/vendor; these are what it needs.
     implementation(libs.markdown.parser)

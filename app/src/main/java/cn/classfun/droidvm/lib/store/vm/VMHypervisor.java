@@ -87,6 +87,8 @@ public enum VMHypervisor implements StringEnum {
                 case GENIEZONE:
                     return true;
             } break;
+            case AVF:
+                return true;
         }
         return false;
     }
@@ -130,6 +132,7 @@ public enum VMHypervisor implements StringEnum {
     public static VMHypervisor defaultForNewVm(@NonNull VMBackend backend) {
         var resolved = findPreferredHypervisor(backend);
         if (resolved != null) return resolved;
+        if (backend == VMBackend.AVF) return KVM;
         return backend == VMBackend.QEMU ? SOFT : KVM;
     }
 }
