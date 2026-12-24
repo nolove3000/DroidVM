@@ -220,6 +220,8 @@ public class WindowsImageCreateActivity extends AppCompatActivity {
     private DropdownRowWidget ddUupLanguage;
     private TextInputRowWidget inputUupLanguageCustom;
     private DropdownRowWidget ddUupEdition;
+    private SwitchRowWidget swCreateBuiltinDrivers;
+    private MaterialButton btnCreateChooseBuiltinDrivers;
     private TextView tvCreateDriversEmpty;
     private LinearLayout boxCreateDrivers;
     private MaterialButton btnCreateAddDriver;
@@ -297,6 +299,11 @@ public class WindowsImageCreateActivity extends AppCompatActivity {
     private final List<String> offlineLanguageFilterValues = new ArrayList<>();
     private String selectedOfflineLanguageFilter = "";
     private final List<String> selectedDrivers = new ArrayList<>();
+    @Nullable
+    private WindowsOperationClient.BuiltinDriversInfo builtinDriversInfo;
+    private final Set<String> selectedBuiltinDriverIds = new LinkedHashSet<>();
+    private boolean builtinDriversUserToggled = false;
+    private boolean suppressingBuiltinSwitch = false;
     private String createDebugType = "net";
     private int createDebugBaud = 115200;
     private int selectedSourceIndex = -1;
@@ -428,6 +435,8 @@ public class WindowsImageCreateActivity extends AppCompatActivity {
         ddUupLanguage = findViewById(R.id.dd_uup_language);
         inputUupLanguageCustom = findViewById(R.id.input_uup_language_custom);
         ddUupEdition = findViewById(R.id.dd_uup_edition);
+        swCreateBuiltinDrivers = findViewById(R.id.sw_create_builtin_drivers);
+        btnCreateChooseBuiltinDrivers = findViewById(R.id.btn_create_choose_builtin_drivers);
         tvCreateDriversEmpty = findViewById(R.id.tv_create_drivers_empty);
         boxCreateDrivers = findViewById(R.id.box_create_drivers);
         btnCreateAddDriver = findViewById(R.id.btn_create_add_driver);
@@ -645,11 +654,12 @@ public class WindowsImageCreateActivity extends AppCompatActivity {
             selectedCatalogBuild = null;
             selectedCatalogUpdateId = null;
             loadedUupItems = new ArrayList<>();
-            tvUupSelected.setText(R.string.windows_create_uup_latest_hint);
+            updateUupSelectionHint();
             tvUupResultsHeader.setVisibility(GONE);
             boxUupResults.removeAllViews();
             boxUupResults.setVisibility(GONE);
             updateArchMismatchBanner();
+            updateBuiltinDriversUi();
         });
 
         String[] activeUupKinds = windowsVmMode ? VM_DISK_FORMATS : UUP_OUTPUT_KINDS;
@@ -702,6 +712,7 @@ public class WindowsImageCreateActivity extends AppCompatActivity {
         inputCreateDbgCom.setText("1");
         inputCreateDbgChannel.setText("1");
         applyCreateDebugTransportVisibility();
+        updateBuiltinDriversUi();
         renderSelectedDrivers();
 
         // Personalization defaults
@@ -796,6 +807,18 @@ public class WindowsImageCreateActivity extends AppCompatActivity {
             activePickTarget = PickTarget.UUP_OUTPUT_FOLDER;
             folderPickerLauncher.launch(null);
         });
+        swCreateBuiltinDrivers.setOnCheckedChangeListener((btn, checked) -> {
+            if (suppressingBuiltinSwitch) return;
+            builtinDriversUserToggled = true;
+            if (checked && selectedBuiltinDriverIds.isEmpty() && builtinDriversInfo != null) {
+                for (WindowsOperationClient.BuiltinDriverEntry entry : builtinDriversInfo.drivers) {
+                    selectedBuiltinDriverIds.add(entry.id);
+                }
+            }
+            updateBuiltinDriversUi();
+            refreshStep4Summary();
+        });
+        btnCreateChooseBuiltinDrivers.setOnClickListener(v -> showChooseBuiltinDriversDialog());
         btnCreateAddDriver.setOnClickListener(v -> choosePreinstallDriverKind());
         inputCreateDbgKey.setIconButtonOnClickListener(() ->
             inputCreateDbgKey.setText(WindowsOperationClient.BcdDebugConfig.generateKdnetKey()));
@@ -943,6 +966,7 @@ public class WindowsImageCreateActivity extends AppCompatActivity {
             btnWizardFinish.setText(isUup ? R.string.windows_create_uup_start : R.string.windows_tools_build_disk);
         }
         refreshStep4Summary();
+        updateBuiltinDriversUi();
         if (isUup) {
             loadUupOptionsIfNeeded();
         }
@@ -1019,10 +1043,38 @@ public class WindowsImageCreateActivity extends AppCompatActivity {
         scrollWizard.scrollTo(0, 0);
     }
 
+    @Nullable
+    private String resolveEffectiveCatalogBuild() {
+        if (selectedCatalogBuild != null && !selectedCatalogBuild.isEmpty()) {
+            return selectedCatalogBuild;
+        }
+        if (selectedUupVersion != null) {
+            String byVersion = selectedUupVersion.latestBuildForArch(uupArch);
+            if (byVersion != null && !byVersion.isEmpty()) {
+                return byVersion;
+            }
+        }
+        return null;
+    }
+
+    private void updateUupSelectionHint() {
+        if (selectedCatalogBuild != null && !selectedCatalogBuild.isEmpty()) {
+            return;
+        }
+        String effective = resolveEffectiveCatalogBuild();
+        if (effective != null && selectedUupVersion != null) {
+            tvUupSelected.setText(getString(
+                R.string.windows_create_uup_selected_build, effective, selectedUupVersion.name));
+        } else {
+            tvUupSelected.setText(R.string.windows_create_uup_latest_hint);
+        }
+    }
+
     private void refreshStep4Summary() {
         boolean isUup = "uup".equals(sourceMode);
         if (isUup) {
-            String build = selectedCatalogBuild != null ? selectedCatalogBuild : "latest";
+            String effectiveBuild = resolveEffectiveCatalogBuild();
+            String build = effectiveBuild != null ? effectiveBuild : "latest";
             String updTag = cbUupIntegrateUpdates.isChecked()
                 ? getString(R.string.windows_uup_integrate_updates)
                 : "base-only";
@@ -1216,6 +1268,12 @@ public class WindowsImageCreateActivity extends AppCompatActivity {
     @NonNull
     private String appendStep2Extras(@NonNull String base) {
         List<String> extras = new ArrayList<>();
+        if (isBuiltinDriversActiveForTarget(resolveActiveTargetArch())) {
+            extras.add(getString(
+                R.string.windows_create_builtin_drivers_summary,
+                selectedBuiltinDriverIds.size()
+            ));
+        }
         if (!selectedDrivers.isEmpty()) {
             extras.add(getString(R.string.windows_create_drivers_count, selectedDrivers.size()));
         }
@@ -1223,6 +1281,103 @@ public class WindowsImageCreateActivity extends AppCompatActivity {
         if (swCreateNoIntegrity.isChecked()) extras.add("nointegritychecks");
         if (swCreateDebugEnable.isChecked()) extras.add(fmt("debug:%s", createDebugType));
         return extras.isEmpty() ? base : fmt("%s\n%s", base, String.join(" \u00b7 ", extras));
+    }
+
+    @NonNull
+    private String resolveActiveTargetArch() {
+        return "uup".equals(sourceMode) ? uupArch : selectedSourceArch;
+    }
+
+    private boolean isBuiltinDriversActiveForTarget(@NonNull String targetArch) {
+        return builtinDriversInfo != null
+            && builtinDriversInfo.available
+            && !builtinDriversInfo.drivers.isEmpty()
+            && builtinDriversInfo.supportsArch(targetArch)
+            && swCreateBuiltinDrivers != null
+            && swCreateBuiltinDrivers.isChecked()
+            && !selectedBuiltinDriverIds.isEmpty();
+    }
+
+    private void updateBuiltinDriversUi() {
+        if (swCreateBuiltinDrivers == null || btnCreateChooseBuiltinDrivers == null) return;
+        String activeArch = resolveActiveTargetArch();
+        suppressingBuiltinSwitch = true;
+        try {
+            if (builtinDriversInfo == null || !builtinDriversInfo.available || builtinDriversInfo.drivers.isEmpty()) {
+                swCreateBuiltinDrivers.setEnabled(false);
+                swCreateBuiltinDrivers.setChecked(false);
+                swCreateBuiltinDrivers.setSubtitle(getString(R.string.windows_create_builtin_drivers_unavailable));
+                btnCreateChooseBuiltinDrivers.setVisibility(GONE);
+                return;
+            }
+            if (!builtinDriversInfo.supportsArch(activeArch)) {
+                swCreateBuiltinDrivers.setEnabled(false);
+                swCreateBuiltinDrivers.setChecked(false);
+                swCreateBuiltinDrivers.setSubtitle(getString(
+                    R.string.windows_create_builtin_drivers_arch_mismatch,
+                    archDisplayLabel(builtinDriversInfo.arch),
+                    archDisplayLabel(activeArch)
+                ));
+                btnCreateChooseBuiltinDrivers.setVisibility(GONE);
+                return;
+            }
+            swCreateBuiltinDrivers.setEnabled(true);
+            if (!builtinDriversUserToggled) {
+                swCreateBuiltinDrivers.setChecked(true);
+            }
+            int total = builtinDriversInfo.drivers.size();
+            int selected = selectedBuiltinDriverIds.size();
+            String packArchLabel = archDisplayLabel(builtinDriversInfo.arch);
+            if (selected <= 0 || selected >= total) {
+                swCreateBuiltinDrivers.setSubtitle(getString(
+                    R.string.windows_create_builtin_drivers_sub, total, packArchLabel));
+            } else {
+                swCreateBuiltinDrivers.setSubtitle(getString(
+                    R.string.windows_create_builtin_drivers_sub_selected, selected, total, packArchLabel));
+            }
+            btnCreateChooseBuiltinDrivers.setVisibility(swCreateBuiltinDrivers.isChecked() ? VISIBLE : GONE);
+        } finally {
+            suppressingBuiltinSwitch = false;
+        }
+    }
+
+    private void showChooseBuiltinDriversDialog() {
+        if (builtinDriversInfo == null || !builtinDriversInfo.available || builtinDriversInfo.drivers.isEmpty()) {
+            toast(getString(R.string.windows_create_builtin_drivers_unavailable));
+            return;
+        }
+        List<WindowsOperationClient.BuiltinDriverEntry> entries = builtinDriversInfo.drivers;
+        String[] labels = new String[entries.size()];
+        boolean[] checked = new boolean[entries.size()];
+        for (int i = 0; i < entries.size(); i++) {
+            WindowsOperationClient.BuiltinDriverEntry e = entries.get(i);
+            labels[i] = e.inf.isEmpty() ? e.name : fmt("%s (%s)", e.name, e.inf);
+            checked[i] = selectedBuiltinDriverIds.contains(e.id);
+        }
+        new MaterialAlertDialogBuilder(this)
+            .setTitle(R.string.windows_create_builtin_drivers_select)
+            .setMultiChoiceItems(labels, checked, (dialog, which, isChecked) -> checked[which] = isChecked)
+            .setPositiveButton(android.R.string.ok, (d, w) -> {
+                selectedBuiltinDriverIds.clear();
+                for (int i = 0; i < entries.size(); i++) {
+                    if (checked[i]) {
+                        selectedBuiltinDriverIds.add(entries.get(i).id);
+                    }
+                }
+                builtinDriversUserToggled = true;
+                if (selectedBuiltinDriverIds.isEmpty()) {
+                    suppressingBuiltinSwitch = true;
+                    try {
+                        swCreateBuiltinDrivers.setChecked(false);
+                    } finally {
+                        suppressingBuiltinSwitch = false;
+                    }
+                }
+                updateBuiltinDriversUi();
+                refreshStep4Summary();
+            })
+            .setNegativeButton(android.R.string.cancel, null)
+            .show();
     }
 
     private void applyCreateDebugTransportVisibility() {
@@ -1385,8 +1540,15 @@ public class WindowsImageCreateActivity extends AppCompatActivity {
         if (selectedUupVersion != null && (applyDefaultQuery || trimText(inputUupQuery).isEmpty())) {
             inputUupQuery.setText(selectedUupVersion.query);
         }
+        if (applyDefaultQuery) {
+            selectedCatalogBuild = null;
+            selectedCatalogUpdateId = null;
+        }
+        updateUupSelectionHint();
         updateArchMismatchBanner();
         bindDropdown(ddUupVersion, labels, initialPos, pos -> {
+            selectedCatalogBuild = null;
+            selectedCatalogUpdateId = null;
             if (pos == 0) {
                 selectedUupVersion = null;
                 inputUupQuery.setText("windows-server".equals(family.id) ? "Windows Server" : family.name);
@@ -1395,6 +1557,7 @@ public class WindowsImageCreateActivity extends AppCompatActivity {
                 selectedUupVersion = picked;
                 inputUupQuery.setText(picked.query);
             }
+            updateUupSelectionHint();
             updateArchMismatchBanner();
             if (toolAvailable && !busy) {
                 onQueryUup();
@@ -1484,6 +1647,7 @@ public class WindowsImageCreateActivity extends AppCompatActivity {
         uupArch = arch;
         ddUupArch.setText("amd64".equals(arch) ? UUP_ARCH_LABELS[1] : UUP_ARCH_LABELS[0]);
         updateArchMismatchBanner();
+        updateBuiltinDriversUi();
         inputUupQuery.setText(query);
         if (toolAvailable && !busy) {
             onQueryUup();
@@ -1615,6 +1779,9 @@ public class WindowsImageCreateActivity extends AppCompatActivity {
                 opts.password = inputPPassword.getText() == null ? "" : inputPPassword.getText();
                 opts.autoLogon = swPAutoLogon.isChecked();
                 opts.timeZone = selectedTimeZone;
+                if ("uup".equals(sourceMode)) {
+                    opts.locale = resolveUupLanguageTag();
+                }
                 opts.bypassNro = swPBypassNro.isChecked();
                 opts.skipOobe = swPSkipOobe.isChecked();
                 opts.bypassHardwareChecks = swPBypassHw.isChecked();
@@ -1630,6 +1797,13 @@ public class WindowsImageCreateActivity extends AppCompatActivity {
             swCreateNoIntegrity.isChecked(),
             buildCreateDebugConfig()
         );
+        if (isBuiltinDriversActiveForTarget(targetArch)) {
+            List<String> subset = null;
+            if (builtinDriversInfo != null && selectedBuiltinDriverIds.size() < builtinDriversInfo.drivers.size()) {
+                subset = new ArrayList<>(selectedBuiltinDriverIds);
+            }
+            WindowsOperationClient.attachBuiltinDrivers(op, true, subset);
+        }
     }
 
     private void resetSourceEditions() {
@@ -1872,9 +2046,39 @@ public class WindowsImageCreateActivity extends AppCompatActivity {
                         : getString(R.string.windows_tools_unavailable));
                 }
                 updateControls();
+                if (finalAvailable && builtinDriversInfo == null) {
+                    loadBuiltinDriversInfo();
+                }
                 if (finalAvailable && "uup".equals(sourceMode) && uupOptions == null) {
                     loadUupOptionsIfNeeded();
                 }
+            });
+        });
+    }
+
+    private void loadBuiltinDriversInfo() {
+        runOnPool(() -> {
+            WindowsOperationClient.BuiltinDriversInfo info = null;
+            try {
+                WindowsOperationClient.Task task = client.start(WindowsOperationClient.listBuiltinDriversOp());
+                WindowsOperationClient.Status status = client.await(task, s -> {});
+                if (status.succeeded()) {
+                    info = status.builtinDrivers();
+                }
+            } catch (Exception e) {
+                Log.w(TAG, "Failed to load built-in Windows drivers info", e);
+            }
+            WindowsOperationClient.BuiltinDriversInfo finalInfo = info;
+            runOnUiThread(() -> {
+                if (isFinishing() || isDestroyed()) return;
+                builtinDriversInfo = finalInfo;
+                if (finalInfo != null && finalInfo.available && selectedBuiltinDriverIds.isEmpty()) {
+                    for (WindowsOperationClient.BuiltinDriverEntry entry : finalInfo.drivers) {
+                        selectedBuiltinDriverIds.add(entry.id);
+                    }
+                }
+                updateBuiltinDriversUi();
+                refreshStep4Summary();
             });
         });
     }
@@ -2023,9 +2227,11 @@ public class WindowsImageCreateActivity extends AppCompatActivity {
                 selectedSourceLabel = labels[pos];
                 selectedSourceArch = picked.arch.isEmpty() ? hostArch : picked.arch;
                 updateOfflineDetail(picked);
+                updateBuiltinDriversUi();
                 refreshStep4Summary();
             }
         });
+        updateBuiltinDriversUi();
         refreshStep4Summary();
     }
 
@@ -2359,7 +2565,8 @@ public class WindowsImageCreateActivity extends AppCompatActivity {
         final int finalSizeMib = sizeMib;
         final String kindLabel = formatOutputLabel(uupOutputKind);
         final String sizeLabel = isDisk ? formatSizeSummary(sizeBytes) : "";
-        final String buildLabel = selectedCatalogBuild != null ? selectedCatalogBuild : "latest";
+        final String effectiveCatalogBuild = resolveEffectiveCatalogBuild();
+        final String buildLabel = effectiveCatalogBuild != null ? effectiveCatalogBuild : "latest";
         final String langDisplay = WindowsLocaleHelper.formatLocale(this, languageTag);
         final String editionDisplay = WindowsLocaleHelper.formatEdition(this, selectedEdition, selectedEdition);
         new MaterialAlertDialogBuilder(this)
@@ -2372,7 +2579,7 @@ public class WindowsImageCreateActivity extends AppCompatActivity {
                 try {
                     JSONObject op = WindowsOperationClient.uupBuildOp(
                         uupArch,
-                        selectedCatalogBuild,
+                        effectiveCatalogBuild,
                         languageTag.toLowerCase(Locale.ROOT),
                         selectedEdition,
                         uupOutputKind,
