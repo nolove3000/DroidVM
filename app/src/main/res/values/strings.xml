@@ -1036,6 +1036,7 @@
     <string name="vm_info_suspend">Suspend</string>
     <string name="vm_info_resume">Resume</string>
     <string name="vm_info_powerbtn">Power</string>
+    <string name="vm_info_powerbtn_pressed">Power button pressed. If the VM\'s display was off, this may only have turned it on: press again to shut down.</string>
     <string name="vm_info_sleepbtn">Sleep</string>
 
     <string name="settings_category_daemon">Daemon Service</string>
@@ -1994,6 +1995,13 @@
     <string name="windows_tools_done">Completed</string>
     <string name="windows_tools_done_detail">Completed &#183; %1$s</string>
     <string name="windows_tools_cancelled">Cancelled</string>
+    <string name="windows_tools_err_ntfs_hibernated">Windows on this disk is hibernated or uses Fast Startup (hiberfil.sys is active).</string>
+    <string name="windows_tools_err_ntfs_journal_open">The NTFS journal ($LogFile) on this disk is unclean.</string>
+    <string name="windows_tools_ntfs_hibernated_title">Windows disk is hibernated</string>
+    <string name="windows_tools_ntfs_hibernated_message">Windows on this disk is hibernated or was shut down with Fast Startup (hiberfil.sys is active). Writing was refused to avoid corrupting the hibernation session.\n\nRecommended: boot Windows, disable Fast Startup, and shut down completely.\n\nOr clear the hibernation state now (deletes hiberfil.sys and resets $LogFile) to continue writing -- this discards the unsaved hibernation session and Windows will run a disk check on next boot.</string>
+    <string name="windows_tools_ntfs_journal_title">NTFS disk was not shut down cleanly</string>
+    <string name="windows_tools_ntfs_journal_message">The NTFS journal ($LogFile) on this disk is unclean (usually caused by power loss, a hard reset, or Fast Startup). Writing was refused.\n\nRecommended: boot Windows and shut down cleanly.\n\nOr reset the NTFS journal ($LogFile) now to continue writing -- this may discard unflushed filesystem metadata and Windows will run a disk check on next boot.</string>
+    <string name="windows_tools_ntfs_clear_and_retry">Clear state &amp; retry</string>
     <string name="windows_tools_failed">Failed: %1$s</string>
     <string name="windows_tools_progress_percent">%1$s (%2$d%%)</string>
     <string name="windows_tools_install_heading">Offline Windows installation</string>
@@ -2630,7 +2638,7 @@
     <string name="windows_cbs_state_absent">Not installed</string>
     <string name="windows_cbs_state_disable_pending">Disable pending</string>
     <string name="windows_cbs_state_disabled">Disabled</string>
-    <string name="windows_cbs_state_disabled_removed">Disabled (payload removed)</string>
+    <string name="windows_cbs_state_disabled_removed">Off, its files were removed</string>
     <string name="windows_cbs_state_enable_pending">Enable pending</string>
     <string name="windows_cbs_state_enabled">Enabled</string>
     <string name="windows_cbs_state_install_pending">Install pending</string>
@@ -2827,6 +2835,7 @@
     <string name="windows_op_phase_fetch">Downloading UUP packages&#8230;</string>
     <string name="windows_op_phase_apply_windows">Deploying Windows image&#8230;</string>
     <string name="windows_op_phase_convert_disk">Converting disk image format&#8230;</string>
+    <string name="windows_op_phase_set_tweaks">Applying Windows settings&#8230;</string>
     <string name="windows_op_phase_set_unattend">Applying unattended configuration&#8230;</string>
     <string name="windows_op_phase_add_driver">Injecting pre-installed drivers&#8230;</string>
     <string name="windows_op_phase_add_builtin_drivers">Injecting built-in DroidVM drivers&#8230;</string>
